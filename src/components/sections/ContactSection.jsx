@@ -8,7 +8,8 @@ import {
   Copy, 
   Sparkles, 
   Terminal, 
-  MessageSquare 
+  MessageSquare,
+  AlertCircle
 } from 'lucide-react';
 import { GithubIcon, LinkedinIcon } from '../icons/BrandIcons';
 import { launchConfetti } from '../../utils/confetti';
@@ -19,6 +20,7 @@ export default function ContactSection() {
   const [formState, setFormState] = useState({ name: '', email: '', subject: '', message: '' });
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
 
   const handleCopy = (text, field) => {
     navigator.clipboard.writeText(text);
@@ -26,17 +28,54 @@ export default function ContactSection() {
     setTimeout(() => setCopiedField(null), 2500);
   };
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!formState.name || !formState.email || !formState.message) return;
+    const name = formState.name.trim();
+    const email = formState.email.trim();
+    const subject = formState.subject.trim();
+    const message = formState.message.trim();
+
+    if (!name || !email || !message) {
+      setSubmitError('Please fill in your name, email, and message.');
+      return;
+    }
 
     setIsSubmitting(true);
-    setTimeout(() => {
+    setSubmitError(null);
+
+    try {
+      const response = await fetch(personalInfo.formspreeEndpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Accept: 'application/json'
+        },
+        body: JSON.stringify({
+          name,
+          email,
+          subject: subject || 'Portfolio Contact Form',
+          message
+        })
+      });
+
+      if (response.ok) {
+        setFormSubmitted(true);
+        launchConfetti();
+        setFormState({ name: '', email: '', subject: '', message: '' });
+      } else {
+        const data = await response.json().catch(() => null);
+        const errorMsg = data?.errors?.map((err) => err.message).join(', ');
+        setSubmitError(
+          errorMsg || `Submission failed (status ${response.status}). Please try again or email ${personalInfo.email} directly.`
+        );
+      }
+    } catch {
+      setSubmitError(
+        `Network error while sending message. Please check your connection or email ${personalInfo.email} directly.`
+      );
+    } finally {
       setIsSubmitting(false);
-      setFormSubmitted(true);
-      launchConfetti();
-      setFormState({ name: '', email: '', subject: '', message: '' });
-    }, 1000);
+    }
   };
 
   return (
@@ -169,12 +208,25 @@ export default function ContactSection() {
               </button>
             </div>
           ) : (
-            <form onSubmit={handleSubmit} className="space-y-4">
+            <form
+              action={personalInfo.formspreeEndpoint}
+              method="POST"
+              onSubmit={handleSubmit}
+              className="space-y-4"
+            >
+              {submitError && (
+                <div className="flex items-start gap-2.5 p-3 rounded-md bg-red-500/10 border border-red-500/40 text-red-300 text-xs font-mono">
+                  <AlertCircle size={15} className="shrink-0 mt-0.5 text-red-400" />
+                  <span>{submitError}</span>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1">
                   <label className="text-[11px] font-mono text-slate-400">Your Name *</label>
                   <input
                     type="text"
+                    name="name"
                     required
                     value={formState.name}
                     onChange={(e) => setFormState({ ...formState, name: e.target.value })}
@@ -187,6 +239,7 @@ export default function ContactSection() {
                   <label className="text-[11px] font-mono text-slate-400">Your Email *</label>
                   <input
                     type="email"
+                    name="email"
                     required
                     value={formState.email}
                     onChange={(e) => setFormState({ ...formState, email: e.target.value })}
@@ -200,6 +253,7 @@ export default function ContactSection() {
                 <label className="text-[11px] font-mono text-slate-400">Subject</label>
                 <input
                   type="text"
+                  name="subject"
                   value={formState.subject}
                   onChange={(e) => setFormState({ ...formState, subject: e.target.value })}
                   placeholder="Internship Opportunity / Project Inquiry"
@@ -210,6 +264,7 @@ export default function ContactSection() {
               <div className="space-y-1">
                 <label className="text-[11px] font-mono text-slate-400">Message *</label>
                 <textarea
+                  name="message"
                   required
                   rows={4}
                   value={formState.message}
